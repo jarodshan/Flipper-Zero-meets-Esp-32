@@ -8,7 +8,7 @@
  * bridges the gap by:
  *  - Running PN532 commands synchronously inside poller_tx / short_frame / sdd
  *  - Buffering the card response from the combined TX+RX PN532 command
- *  - Signaling the correct event sequence (TxEnd → RxStart → RxEnd) so that
+ *  - Signaling the correct event sequence (TxEnd 鈫?RxStart 鈫?RxEnd) so that
  *    nfc.c's TRX state machine works unmodified
  *  - Using ESP high-resolution timers for FWT and BlockTx timing
  *  - Supporting listener mode via TgInitAsTarget / TgGetData / TgSetData
@@ -38,12 +38,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* ──────────────────────────── PN532 Protocol Constants ──────────────────── */
+/* 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ PN532 Protocol Constants 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 
 #define PN532_I2C_ADDR          0x24
 
 /* PN532 requires >= 5 ms of bus-free time between a STOP and the next START
- * (datasheet §12.25, tBuf). Without it the chip NACKs or drops frames when
+ * (datasheet 搂12.25, tBuf). Without it the chip NACKs or drops frames when
  * commands are issued back-to-back, which is exactly what the poller does. */
 #define PN532_BUS_FREE_TIME_MS 5
 
@@ -110,7 +110,7 @@
 /* InSelect on a target the chip already considers selected (AN133910). */
 #define PN532_STATUS_WRONG_CONTEXT      0x27
 
-/* ──────────────────────────── All valid event bits ───────────────────────── */
+/* 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ All valid event bits 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 
 #define NFC_EVENT_ALL_BITS (                    \
     FuriHalNfcEventOscOn |                      \
@@ -127,7 +127,7 @@
     FuriHalNfcEventTimeout |                    \
     FuriHalNfcEventAbortRequest)
 
-/* ──────────────────────────── Module State ───────────────────────────────── */
+/* 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ Module State 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 
 typedef enum {
     NfcBackendNone = 0,
@@ -145,7 +145,7 @@ static FuriMutex* nfc_mutex = NULL;
 static FuriHalNfcMode nfc_current_mode = FuriHalNfcModeNum;
 static FuriHalNfcTech nfc_current_tech = FuriHalNfcTechInvalid;
 
-/* Event signaling — used by worker thread for poller/listener wait_event */
+/* Event signaling 鈥?used by worker thread for poller/listener wait_event */
 static FuriEventFlag* nfc_event_flags = NULL;
 
 /* RX buffer: PN532 does TX+RX in one command, poller_rx retrieves buffered data */
@@ -167,7 +167,7 @@ static bool pn532_target_halted;
  * We cache the ATS and handle I-block framing translation. */
 static uint8_t pn532_cached_ats[64];
 static uint8_t pn532_cached_ats_len;
-static bool pn532_iso_dep_active; /* SAK & 0x20 → PN532 activated ISO-DEP */
+static bool pn532_iso_dep_active; /* SAK & 0x20 鈫?PN532 activated ISO-DEP */
 static bool pn532_iso_dep_mode;   /* RATS completed, Flipper stack in ISO-DEP mode */
 static uint8_t pn532_block_number; /* I-block sequence toggle (0/1) */
 static int64_t pn532_cache_time_us; /* esp_timer_get_time() at last activation */
@@ -218,8 +218,8 @@ static size_t listener_rx_len = 0;
  * self-contained Bruce-style TgInitAsTarget/TgGetData/TgSetData APDU loop
  * (PN532 handles RATS/ATS + ISO-DEP framing + WTX in hardware, so the slow
  * host round-trip no longer blows the MIFARE-UL FWT). Detected by readers as
- * a generic ISO14443-4 NDEF tag — not a byte-exact NTAG clone — but the NDEF
- * payload transfers reliably. emu_ndef_len == 0 → fall back to raw type-A. */
+ * a generic ISO14443-4 NDEF tag 鈥?not a byte-exact NTAG clone 鈥?but the NDEF
+ * payload transfers reliably. emu_ndef_len == 0 鈫?fall back to raw type-A. */
 #define EMU_NDEF_MAX_LEN 888
 static uint8_t* emu_ndef_msg = NULL;
 static size_t emu_ndef_len = 0;
@@ -233,7 +233,7 @@ static bool felica_listener_configured = false;
 /* PN532 Mifare Classic native auth state */
 static bool pn532_mf_authed = false;
 
-/* ──────────────────────────── Timer Callbacks ────────────────────────────── */
+/* 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ Timer Callbacks 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 
 static void fwt_timer_cb(void* arg) {
     UNUSED(arg);
@@ -250,7 +250,7 @@ static void block_tx_timer_cb(void* arg) {
     }
 }
 
-/* ──────────────────────────── PN532 I2C Low-Level ───────────────────────── */
+/* 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ PN532 I2C Low-Level 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 
 static esp_err_t pn532_i2c_init(void) {
     /* The Grove/QWIIC bus may already be installed by furi_hal_power or by a
@@ -259,7 +259,7 @@ static esp_err_t pn532_i2c_init(void) {
      * furi_hal_infrared_detect_tx_output() reconfigures GPIO1/GPIO2 as plain
      * GPIO (Grove SCL/SDA) when no IR unit answers, which tears down the I2C
      * peripheral routing. Without re-applying param_config here the bus stays
-     * dead forever after the IR app has probed — a hot-plugged NFC unit would
+     * dead forever after the IR app has probed 鈥?a hot-plugged NFC unit would
      * never be seen again. */
     i2c_config_t conf = {
         .mode = I2C_MODE_MASTER,
@@ -272,7 +272,7 @@ static esp_err_t pn532_i2c_init(void) {
 
     esp_err_t err = i2c_driver_install(BOARD_NFC_I2C_PORT, conf.mode, 0, 0, 0);
     if(err != ESP_OK) {
-        /* Already installed (by power, touch or a previous probe) — reuse it. */
+        /* Already installed (by power, touch or a previous probe) 鈥?reuse it. */
         FURI_LOG_I(TAG, "I2C bus %d already initialized, reusing", BOARD_NFC_I2C_PORT);
         err = ESP_OK;
     }
@@ -371,7 +371,7 @@ static FuriHalNfcError pn532_read_response(uint8_t* response, size_t* response_l
 
 /**
  * Send a PN532 command and receive the response.
- * Handles: I2C write → wait ACK → read ACK → wait response → read response.
+ * Handles: I2C write 鈫?wait ACK 鈫?read ACK 鈫?wait response 鈫?read response.
  */
 static FuriHalNfcError pn532_send_command(
     const uint8_t* cmd,
@@ -412,7 +412,7 @@ static FuriHalNfcError pn532_send_command(
     if(err != ESP_OK) {
         /* DEBUG: log which PN532 command failed (cmd[0] = opcode, e.g.
          * 0x8C TgInitAsTarget, 0x86 TgGetData, 0x4A InListPassiveTarget) so
-         * we can tell the poller→listener transition apart from a real bus
+         * we can tell the poller鈫抣istener transition apart from a real bus
          * lockup. */
         FURI_LOG_E(TAG, "I2C write failed: %s (cmd=0x%02X len=%u)",
             esp_err_to_name(err), cmd_len ? cmd[0] : 0xFF, (unsigned)cmd_len);
@@ -451,7 +451,7 @@ static FuriHalNfcError pn532_send_command(
         pn532_read_response(response, response_len, response_len ? *response_len : 0);
     if(read_err != FuriHalNfcErrorNone) {
         /* Malformed frame (bad preamble/checksum/TFI) means the stream is out
-         * of sync — drain it so the next command starts from a clean buffer. */
+         * of sync 鈥?drain it so the next command starts from a clean buffer. */
         pn532_drain();
     }
     return read_err;
@@ -469,7 +469,7 @@ static FuriHalNfcError pn532_status_to_error(uint8_t status) {
     }
 }
 
-/* ──────────────────────── ST25R3916 (I2C & SPI3) Backend ────────────────── */
+/* 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ ST25R3916 (I2C & SPI3) Backend 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 
 #define ST25R_I2C_ADDR          0x50
 #define ST25R_SPI_CS_PIN        6
@@ -626,11 +626,11 @@ static FuriHalSpiBusHandle st25r_spi_handle = {
     .mode = 1,
 };
 
-/* ── Bus primitives ────────────────────────────────────────────────────────
+/* 鈹€鈹€ Bus primitives 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
  * One access, one bus frame. The ST25R3916 treats the bytes after the slave
  * address as a command stream, so a frame boundary is a protocol boundary:
- * DS12484 4.3.4 states it outright for the 0xFB prefix — "Access to register
- * space-B remains active until an I2C Stop Condition is received" — and the
+ * DS12484 4.3.4 states it outright for the 0xFB prefix 鈥?"Access to register
+ * space-B remains active until an I2C Stop Condition is received" 鈥?and the
  * 0xFC test-access frame is documented the same way (4.4.17, "chained command
  * sequence"). Sending a prefix in its own transaction loses it, and the next
  * address resolves in Space A. That is how a Space-B write to CORR_CONF1
@@ -666,7 +666,7 @@ static bool st25r_write_bytes(const uint8_t* buf, size_t len) {
 
 /** Send a command/address frame and read the answer in the same transaction.
  *
- * I2C: write phase, repeated START, read phase, STOP — exactly Figure 26 of
+ * I2C: write phase, repeated START, read phase, STOP 鈥?exactly Figure 26 of
  * DS12484. SPI: command bytes then clocks, with CS held low throughout. */
 static bool st25r_write_read(const uint8_t* cmd, size_t cmd_len, uint8_t* out, size_t len) {
     if(cmd == NULL || cmd_len == 0 || out == NULL || len == 0) return false;
@@ -748,7 +748,7 @@ static bool st25r_read_regs(uint8_t reg, uint8_t* buf, size_t len) {
  *
  * DS12484 section 6: "the error interrupt register is cleared when the main
  * interrupt register is read". Reading it afterwards therefore always
- * returns 0x00 — which is why earlier diagnostics could not tell a CRC
+ * returns 0x00 鈥?which is why earlier diagnostics could not tell a CRC
  * failure (a real answer, mangled) from silence (nothing came back at all).
  * Error first, then main+timer together. Returns false on a bus error so the
  * caller can fail closed instead of reading zeroes as "no interrupt". */
@@ -777,7 +777,7 @@ static bool st25r_int_clear(void) {
  *
  * MODE, OP_CONTROL and AUX_DISPLAY together. Every stage record below carries
  * this triple, because a register can read back exactly what was written while
- * the block it configures is not running — OP_CONTROL keeps reporting tx_en
+ * the block it configures is not running 鈥?OP_CONTROL keeps reporting tx_en
  * after the protection block has removed the driver, and en never clears. */
 static bool st25r_snapshot(uint8_t* mode, uint8_t* op, uint8_t* aux) {
     uint8_t m = 0, o = 0, a = 0;
@@ -828,7 +828,7 @@ static St25rFrontEnd st25r_identify(uint8_t* id_out, uint8_t* rev_out) {
     return St25rFrontEndNone;
 }
 
-/** Wait for I_dct — "direct command terminated" (0x1B bit 7). */
+/** Wait for I_dct 鈥?"direct command terminated" (0x1B bit 7). */
 static bool st25r_wait_dct(uint32_t timeout_ms) {
     uint32_t start = furi_get_tick();
     while((furi_get_tick() - start) <= timeout_ms) {
@@ -1091,7 +1091,7 @@ static bool st25r_measure_result(
     return st25r_read_reg(result_reg, out);
 }
 
-/** Measure the RFI amplitude (0xD3) — the carrier that is really on the coil.
+/** Measure the RFI amplitude (0xD3) 鈥?the carrier that is really on the coil.
  * A register read cannot answer that: OP_CTRL keeps reporting tx_en after the
  * driver has shut itself down. */
 static bool st25r_measure_amp(uint8_t* amp) {
@@ -1180,7 +1180,7 @@ static void st25r_init(void) {
     /* One-shot per boot. furi_hal_nfc_low_power_mode_stop() calls this on
      * every scan cycle, and the chip is not power-cycled in between, so the
      * bring-up only has to run once. Re-running it re-armed the sequencer and
-     * dropped the field between every poll — 61 times in one session in the
+     * dropped the field between every poll 鈥?61 times in one session in the
      * diag ring. */
     if(st25r_brought_up) return;
 
@@ -1218,7 +1218,7 @@ static void st25r_init(void) {
     bool prot_ok = st25r_write_reg_test(0x04, 0x10);
 
     /* IO: differential RFO1/RFI1, 3.3 V supply range, increased I/O drive.
-     * i2c_thd stays 00 — the Grove bus runs at 100 kHz here, below the rate
+     * i2c_thd stays 00 鈥?the Grove bus runs at 100 kHz here, below the rate
      * that needs the spike filter (DS12484 table 19). */
     st25r_write_reg(ST25R_REG_IO_CONF1, 0x00);
     st25r_write_reg(ST25R_REG_IO_CONF2, ST25R_IO2_SUP3V | ST25R_IO2_IO_DRV_LVL);
@@ -1272,7 +1272,7 @@ static void st25r_init(void) {
      * field ramped from an untrimmed regulator is weak and drifts with
      * temperature (DS12484 4.4). Poll osc_ok in the aux display instead of
      * the interrupt: the mask/unmask dance around it is not needed. Fail
-     * closed here — without a stable oscillator ADJUST_REG and the mode
+     * closed here 鈥?without a stable oscillator ADJUST_REG and the mode
      * configuration are dropped, and every frame below reports a timeout.
      * brought_up stays false so the 500 ms probe retries the bring-up
      * instead of trusting a chip that never started. */
@@ -1484,7 +1484,7 @@ static FuriHalNfcError st25r_transceive(
      * anticollision frame (SEL + NVB=20, answered with UID CLn + BCC) carries
      * parity but no CRC. AUX.no_crc_rx has to be set for them, otherwise the
      * receiver keeps waiting for two CRC bytes that never arrive and the
-     * frame terminates on NRE instead of RXE — every poll times out with a
+     * frame terminates on NRE instead of RXE 鈥?every poll times out with a
      * card on the antenna. The SELECT frame (NVB=70) is different: its SAK
      * answer does carry a CRC and the ISO14443-3A poller checks it.
      * DS12484 6.x: AUX bit 7 no_crc_rx, ISO14443A bit 0 antcl. The vendor
@@ -1758,7 +1758,7 @@ static FuriHalNfcError st25r_transceive(
     return FuriHalNfcErrorNone;
 }
 
-/* ──────────────────────── WS1850S / MFRC522 (I2C) Backend ───────────────── */
+/* 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ WS1850S / MFRC522 (I2C) Backend 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 
 #define WS1850_I2C_ADDR         0x28
 
@@ -1919,7 +1919,7 @@ static FuriHalNfcError ws1850_transceive(const uint8_t* tx_data, size_t tx_bits)
 
     if(fifo_len > 0) {
         /* fifo_len is masked to 7 bits (max 127) so it always fits the
-         * 256-byte PN532 RX buffer — the old uint8 > sizeof() comparison was
+         * 256-byte PN532 RX buffer 鈥?the old uint8 > sizeof() comparison was
          * always false and produced a -Wtype-limits warning. */
         if(!ws1850_read_fifo(pn532_rx_buf, fifo_len)) {
             return FuriHalNfcErrorCommunication;
@@ -2051,9 +2051,16 @@ static FuriHalNfcError nfc_probe_and_init_impl(void) {
     /* 4. ST25R3916 on EXT SPI3 (CS=GPIO6, IRQ=GPIO4, M5Stack U219 Cap).
      * Only on boards where the subghz SPI host is not the shared LCD/SD bus:
      * on T-Embed this probe would drive CC1101 CSN (GPIO12) and clock bytes
-     * across the shared SPI2 bus with only one chip select parked. */
+     * across the shared SPI2 bus with only one chip select parked.
+     * Park every other chip select on the shared EXT SPI3 bus HIGH before
+     * probing: GPIO12 (SD CS), GPIO5 (U219 CC1101 CSN) and GPIO6 itself
+     * (U219 ST25R CS / NRF24 CSN) must not be driven low by a stale state. */
     gpio_set_level(GPIO_NUM_12, 1);
     gpio_set_direction(GPIO_NUM_12, GPIO_MODE_OUTPUT);
+    gpio_set_level(GPIO_NUM_5, 1);
+    gpio_set_direction(GPIO_NUM_5, GPIO_MODE_OUTPUT);
+    gpio_set_level(GPIO_NUM_6, 1);
+    gpio_set_direction(GPIO_NUM_6, GPIO_MODE_OUTPUT);
     furi_hal_spi_bus_handle_init(&st25r_spi_handle);
     uint8_t spi_tx[2] = {0x7F, 0x00};
     uint8_t spi_rx[2] = {0, 0};
@@ -2154,7 +2161,7 @@ static FuriHalNfcError nfc_probe_and_init(void) {
     return err;
 }
 
-/* ──────────────────────────── HAL Public API ─────────────────────────────── */
+/* 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ HAL Public API 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 
 FuriHalNfcError furi_hal_nfc_init(void) {
     FURI_LOG_I(TAG, "Initializing NFC HAL (auto-detecting PN532/ST25R3916/WS1850S)");
@@ -2361,7 +2368,7 @@ FuriHalNfcError furi_hal_nfc_reset_mode(void) {
      *   - HALT (50 00) interception
      *   - tech change in set_mode()
      *   - low_power_mode_start (RF off)
-     * Don't toggle RF field off either — leave it on so the card stays
+     * Don't toggle RF field off either 鈥?leave it on so the card stays
      * powered and the cache stays valid for the next poller's REQA hit. */
     nfc_current_mode = FuriHalNfcModeNum;
     nfc_current_tech = FuriHalNfcTechInvalid;
@@ -2375,7 +2382,7 @@ FuriHalNfcError furi_hal_nfc_reset_mode(void) {
     return FuriHalNfcErrorNone;
 }
 
-/* ──────────────────────────── Field Presence Detection ───────────────────── */
+/* 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ Field Presence Detection 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 
 /* Defined further down in the ISO14443A poller section; the field detector
  * reuses the exact same InListPassiveTarget path. */
@@ -2404,7 +2411,7 @@ FuriHalNfcError furi_hal_nfc_field_detect_start(void) {
 
     /* Detection runs on the GUI tick, so a single probe must stay short.
      * At boot the driver leaves MxRtyPassiveActivation at 0xFF, which makes an
-     * empty-field InListPassiveTarget take ~1 s — far longer than the 100 ms
+     * empty-field InListPassiveTarget take ~1 s 鈥?far longer than the 100 ms
      * tick. One attempt per probe is plenty: the app retries every tick. */
     if(nfc_backend == NfcBackendPn532I2c) {
         uint8_t retry_cmd[] = {PN532_CMD_RFCONFIGURATION, PN532_RFCFG_RETRIES, 0xFF, 0x01, 0x01};
@@ -2498,7 +2505,7 @@ FuriHalNfcError furi_hal_nfc_poller_field_on(void) {
     return pn532_send_command(cmd, sizeof(cmd), NULL, NULL, 1000);
 }
 
-/* ──────────────────────────── Event System ───────────────────────────────── */
+/* 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ Event System 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 
 FuriHalNfcEvent furi_hal_nfc_poller_wait_event(uint32_t timeout_ms) {
     if(!nfc_hal_ready) return FuriHalNfcEventTimeout;
@@ -2562,12 +2569,12 @@ static FuriHalNfcEvent pn532_type4_ndef_emulate(void) {
         0x00, 0x0F, 0x20, 0x00, 0x3B, 0x00, 0x34, 0x04,
         0x06, 0xE1, 0x04, (uint8_t)(ndef_cap >> 8), (uint8_t)(ndef_cap & 0xFF), 0x00, 0xFF};
 
-    /* TgInitAsTarget payload — SEL_RES=0x60 (bit5 set ⇒ ISO14443-4 capable),
+    /* TgInitAsTarget payload 鈥?SEL_RES=0x60 (bit5 set 鈬?ISO14443-4 capable),
      * so the reader runs RATS and the PN532 takes over ISO-DEP framing.
      * SENS_RES (bytes 2-3) and NFCID1t (bytes 4-6) are overridden below with
      * the original tag's ATQA / first 3 UID bytes so the ISO-DEP clone is as
      * close to the source NTAG as the PN532 allows (it can only present a
-     * 3-byte single-size NFCID1 in target mode — a 7-byte UID can't be
+     * 3-byte single-size NFCID1 in target mode 鈥?a 7-byte UID can't be
      * cloned exactly, and SEL_RES must stay 0x60 for ISO-DEP to work). */
     uint8_t tg_init[] = {
         PN532_CMD_TGINITASTARGET, 0x00, 0x08, 0x00, 0xDC, 0x44, 0x20, 0x60,
@@ -2577,7 +2584,7 @@ static FuriHalNfcEvent pn532_type4_ndef_emulate(void) {
         0x4F, 0x74, 0x20, 0x50, 0x4E, 0x35, 0x33, 0x32};
     /* Do NOT override SENS_RES / NFCID1 with the scanned tag's ATQA/UID.
      * The known-working Bruce reference (same PN532 HW, multi-boot/bruce
-     * PN532.cpp tgInitAsTargetIrq) uses these FIXED defaults — overriding
+     * PN532.cpp tgInitAsTargetIrq) uses these FIXED defaults 鈥?overriding
      * SENS_RES with e.g. NTAG213's ATQA produced an invalid value (00 44)
      * that the phone never activates. For Type-4 ISO-DEP NDEF the reader
      * only needs a valid ISO14443-4 PICC (SEL_RES=0x60), not a UID clone. */
@@ -2634,8 +2641,8 @@ static FuriHalNfcEvent pn532_type4_ndef_emulate(void) {
         }
         uint8_t status = req[0];
         if(status == 0x29 || status == 0x25 || status == 0x0A) {
-            /* RF lost / target released — re-arm */
-            FURI_LOG_I(TAG, "Type-4 emu: RF lost (status=%02X) — re-arming", status);
+            /* RF lost / target released 鈥?re-arm */
+            FURI_LOG_I(TAG, "Type-4 emu: RF lost (status=%02X) 鈥?re-arming", status);
             armed = false;
             furi_delay_ms(10);
             continue;
@@ -2717,7 +2724,7 @@ static FuriHalNfcEvent pn532_type4_ndef_emulate(void) {
             }
             resp[resp_len++] = 0x90;
             resp[resp_len++] = 0x00;
-        } else { /* UPDATE BINARY / unsupported → read-only */
+        } else { /* UPDATE BINARY / unsupported 鈫?read-only */
             resp[0] = 0x6A;
             resp[1] = 0x81;
             resp_len = 2;
@@ -2742,7 +2749,7 @@ FuriHalNfcEvent furi_hal_nfc_listener_wait_event(uint32_t timeout_ms) {
 
     if(nfc_listener_abort_requested()) return FuriHalNfcEventAbortRequest;
 
-    /* Type-4 NDEF emulation path (Bruce-style) — bypasses the raw type-A
+    /* Type-4 NDEF emulation path (Bruce-style) 鈥?bypasses the raw type-A
      * listener entirely when an NDEF message has been armed. */
     if(emu_ndef_len > 0) {
         return pn532_type4_ndef_emulate();
@@ -2750,8 +2757,7 @@ FuriHalNfcEvent furi_hal_nfc_listener_wait_event(uint32_t timeout_ms) {
 
     if(!listener_activated && listener_configured) {
         /* TgInitAsTarget: wait for a reader to activate us. We poll in short
-         * slices so an abort from the UI thread (Side button → nfc_stop →
-         * furi_hal_nfc_abort) is honored quickly instead of being stuck in
+         * slices so an abort from the UI thread (Side button 鈫?nfc_stop 鈫?         * furi_hal_nfc_abort) is honored quickly instead of being stuck in
          * a single multi-minute PN532 command. */
         uint8_t cmd[40];
         size_t idx = 0;
@@ -2762,12 +2768,12 @@ FuriHalNfcEvent furi_hal_nfc_listener_wait_event(uint32_t timeout_ms) {
          * fall back to a FeliCa probe) instead of MIFARE Classic. With
          * PassiveOnly the PN532 answers REQA/anti-collision with our cached
          * SENS_RES (ATQA) / NFCID1 / SEL_RES (SAK), so the reader detects a
-         * MIFARE Classic 1K. (Crypto1 AUTH still can't be answered — PN532
-         * hardware limitation — but UID/SAK-level emulation works.) */
+         * MIFARE Classic 1K. (Crypto1 AUTH still can't be answered 鈥?PN532
+         * hardware limitation 鈥?but UID/SAK-level emulation works.) */
         cmd[idx++] = 0x01;
 
         /* Mifare params: SENS_RES (2) + NFCID1 (3) + SEL_RES (1).
-         * TgInitAsTarget only accepts a 3-byte NFCID1 — for a 4-byte MIFARE
+         * TgInitAsTarget only accepts a 3-byte NFCID1 鈥?for a 4-byte MIFARE
          * UID the PN532 generates the 4th byte itself, so the emulated UID's
          * last byte cannot be controlled (PN532 limitation). */
         cmd[idx++] = listener_atqa[0];
@@ -2798,14 +2804,13 @@ FuriHalNfcEvent furi_hal_nfc_listener_wait_event(uint32_t timeout_ms) {
             FuriHalNfcError err = pn532_send_command(cmd, idx, resp, &resp_len, slice);
 
             if(err == FuriHalNfcErrorNone && resp_len >= 1) {
-                /* TgInitAsTarget response "Mode" byte (UM0701 §7.3.21):
+                /* TgInitAsTarget response "Mode" byte (UM0701 搂7.3.21):
                  *   bits 0-1 = baud rate (0=106, 1=212, 2=424 kbps)
                  *   bit 2    = ISO/IEC 14443-4 PICC activated
                  *   bit 3    = DEP (NFC-DEP / P2P)
                  * MIFARE Ultralight / NTAG is bare ISO14443-3A @106 kbps.
                  * FeliCa runs at 212/424 kbps, so any non-106 baud (or DEP)
-                 * means the reader probed FeliCa/P2P, not our type-A tag —
-                 * a reading Flipper would then mis-detect it as FeliCa.
+                 * means the reader probed FeliCa/P2P, not our type-A tag 鈥?                 * a reading Flipper would then mis-detect it as FeliCa.
                  * Reject those activations and keep re-issuing TgInitAsTarget
                  * so we only "go live" on the ISO14443-3A activation. */
                 uint8_t pn532_mode = resp[0];
@@ -2813,7 +2818,7 @@ FuriHalNfcEvent furi_hal_nfc_listener_wait_event(uint32_t timeout_ms) {
                     ((pn532_mode & 0x03) == 0x00) && ((pn532_mode & 0x08) == 0x00);
 
                 if(!is_iso14443a_106) {
-                    /* Wrong protocol — discard and retry TgInitAsTarget */
+                    /* Wrong protocol 鈥?discard and retry TgInitAsTarget */
                     if(timeout_ms != FURI_HAL_NFC_EVENT_WAIT_FOREVER) {
                         if(remaining <= slice) return FuriHalNfcEventTimeout;
                         remaining -= slice;
@@ -2839,7 +2844,7 @@ FuriHalNfcEvent furi_hal_nfc_listener_wait_event(uint32_t timeout_ms) {
                 }
 
                 /* If a reader command was buffered at activation, it MUST be
-                 * delivered with RxEnd — the nfc.c listener loop only calls
+                 * delivered with RxEnd 鈥?the nfc.c listener loop only calls
                  * furi_hal_nfc_listener_rx() on RxEnd. FieldOn/ListenerActive
                  * alone just sets state, so the command would be dropped and
                  * the reader would time out (PN532 status 0x25). */
@@ -2897,7 +2902,7 @@ FuriHalNfcEvent furi_hal_nfc_listener_wait_event(uint32_t timeout_ms) {
         }
     }
 
-    /* Not configured yet — just wait for any event flags */
+    /* Not configured yet 鈥?just wait for any event flags */
     return furi_hal_nfc_poller_wait_event(timeout_ms);
 }
 
@@ -2915,11 +2920,11 @@ FuriHalNfcError furi_hal_nfc_abort(void) {
     return FuriHalNfcErrorNone;
 }
 
-/* ──────────────────────────── Timer System ───────────────────────────────── */
+/* 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ Timer System 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 
 void furi_hal_nfc_timer_fwt_start(uint32_t time_fc) {
     if(!fwt_timer) return;
-    /* Convert carrier cycles to microseconds: 1 fc = 1/13.56MHz ≈ 73.75ns */
+    /* Convert carrier cycles to microseconds: 1 fc = 1/13.56MHz 鈮?73.75ns */
     uint64_t us = ((uint64_t)time_fc * 1000ULL) / 13560ULL;
     if(us < 10) us = 10;
     esp_timer_stop(fwt_timer); /* stop if already running */
@@ -2956,7 +2961,7 @@ bool furi_hal_nfc_timer_block_tx_is_running(void) {
     return block_tx_running;
 }
 
-/* ──────────────────────────── TRX & Communication ────────────────────────── */
+/* 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ TRX & Communication 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 
 FuriHalNfcError furi_hal_nfc_trx_reset(void) {
     if(nfc_event_flags) furi_event_flag_clear(nfc_event_flags, NFC_EVENT_ALL_BITS);
@@ -2989,7 +2994,7 @@ FuriHalNfcError furi_hal_nfc_poller_tx(const uint8_t* tx_data, size_t tx_bits) {
     pn532_rx_bits = 0;
 
     /* === 0. MIFARE Backdoor Auth (FM11RF08 clones): 0x64/0x65 ===
-     * The PN532 cannot send raw Crypto1 frames through InDataExchange — it
+     * The PN532 cannot send raw Crypto1 frames through InDataExchange 鈥?it
      * interprets 0x60/0x61 as native MIFARE Auth and rejects the unknown
      * 0x64/0x65 commands with a data-format error. The Flipper's MIFARE
      * Classic poller probes these to detect Fudan/Infineon backdoors and
@@ -3024,7 +3029,7 @@ FuriHalNfcError furi_hal_nfc_poller_tx(const uint8_t* tx_data, size_t tx_bits) {
         return FuriHalNfcErrorNone;
     }
 
-    /* === 2. RATS interception (0xE0) → return cached ATS === */
+    /* === 2. RATS interception (0xE0) 鈫?return cached ATS === */
     if(pn532_target_number > 0 && tx_bytes >= 2 && tx_data[0] == 0xE0 &&
        pn532_iso_dep_active && pn532_cached_ats_len > 0) {
         memcpy(pn532_rx_buf, pn532_cached_ats, pn532_cached_ats_len);
@@ -3039,7 +3044,7 @@ FuriHalNfcError furi_hal_nfc_poller_tx(const uint8_t* tx_data, size_t tx_bits) {
         return FuriHalNfcErrorNone;
     }
 
-    /* === 3. HALT interception (0x50 0x00) → deselect target === */
+    /* === 3. HALT interception (0x50 0x00) 鈫?deselect target === */
     if(tx_bytes >= 2 && tx_data[0] == 0x50 && tx_data[1] == 0x00) {
         if(pn532_target_number > 0) {
             /* InDeselect (0x44) sends HLTA and KEEPS the target listed, so
@@ -3078,7 +3083,7 @@ FuriHalNfcError furi_hal_nfc_poller_tx(const uint8_t* tx_data, size_t tx_bits) {
         return FuriHalNfcErrorCommunicationTimeout;
     }
 
-    /* === 4. PPS interception (0xD0) → return success === */
+    /* === 4. PPS interception (0xD0) 鈫?return success === */
     if(tx_bytes >= 1 && (tx_data[0] & 0xF0) == 0xD0) {
         pn532_rx_buf[0] = tx_data[0]; /* PPS response echoes PPS byte */
         crc_a_append(pn532_rx_buf, 1);
@@ -3093,7 +3098,7 @@ FuriHalNfcError furi_hal_nfc_poller_tx(const uint8_t* tx_data, size_t tx_bits) {
     /* === 5. Data exchange via InDataExchange === */
 
     /* Determine payload to send to PN532:
-     * - Strip CRC_A (last 2 bytes) — PN532 handles CRC internally
+     * - Strip CRC_A (last 2 bytes) 鈥?PN532 handles CRC internally
      * - If in ISO-DEP mode: strip I-block header (PCB + optional CID/NAD)
      *   since PN532 manages I-block framing via InDataExchange */
     const uint8_t* payload = tx_data;
@@ -3237,7 +3242,7 @@ FuriHalNfcError furi_hal_nfc_poller_tx(const uint8_t* tx_data, size_t tx_bits) {
         return FuriHalNfcErrorCommunicationTimeout;
     }
 
-    /* No target listed → return timeout immediately */
+    /* No target listed 鈫?return timeout immediately */
     if(pn532_target_number == 0) {
         if(nfc_event_flags)
             furi_event_flag_set(nfc_event_flags,
@@ -3251,7 +3256,7 @@ FuriHalNfcError furi_hal_nfc_poller_tx(const uint8_t* tx_data, size_t tx_bits) {
 
     /* NTAG/Ultralight raw commands (READ, GET_VERSION, READ_SIG, READ_CNT,
      * FAST_READ, CHECK_TEARING) are NOT handled correctly by the PN532's
-     * InDataExchange MIFARE state machine — it returns an error status and
+     * InDataExchange MIFARE state machine 鈥?it returns an error status and
      * de-selects the target instead of relaying the card's reply (e.g. READ
      * of the NTAG213 PWD/PACK config pages 43/44 fails, making a blank tag
      * look password-protected). The PN532 still has automatic CRC+parity
@@ -3356,7 +3361,7 @@ FuriHalNfcError furi_hal_nfc_poller_tx(const uint8_t* tx_data, size_t tx_bits) {
         }
     } else {
         if(err == FuriHalNfcErrorNone) err = FuriHalNfcErrorCommunicationTimeout;
-        /* Communication-level failure (I2C error or no response) — also stale */
+        /* Communication-level failure (I2C error or no response) 鈥?also stale */
         FURI_LOG_D(TAG, "InDataExchange comm fail err=%d -> invalidate cache", (int)err);
         pn532_drop_target();
         if(nfc_event_flags)
@@ -3381,7 +3386,7 @@ FuriHalNfcError furi_hal_nfc_poller_rx(uint8_t* rx_data, size_t rx_data_size, si
     return FuriHalNfcErrorNone;
 }
 
-/* ──────────────────────────── Listener TX/RX ─────────────────────────────── */
+/* 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ Listener TX/RX 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 
 FuriHalNfcError furi_hal_nfc_listener_tx(const uint8_t* tx_data, size_t tx_bits) {
     if(!nfc_hal_ready) return FuriHalNfcErrorCommunication;
@@ -3416,7 +3421,7 @@ FuriHalNfcError furi_hal_nfc_listener_rx(uint8_t* rx_data, size_t rx_data_size, 
         return FuriHalNfcErrorNone;
     }
 
-    /* No cached data — try TgGetData directly as fallback */
+    /* No cached data 鈥?try TgGetData directly as fallback */
     uint8_t cmd[] = {PN532_CMD_TGGETDATA};
     uint8_t resp[253];
     size_t resp_len = sizeof(resp);
@@ -3453,7 +3458,7 @@ FuriHalNfcError furi_hal_nfc_listener_enable_rx(void) {
     return FuriHalNfcErrorNone;
 }
 
-/* ──────────────────────────── ISO14443A Poller ────────────────────────────── */
+/* 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ ISO14443A Poller 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 
 /**
  * Run InListPassiveTarget (ISO14443A) and update the activation cache.
@@ -3720,7 +3725,7 @@ FuriHalNfcError furi_hal_nfc_iso14443a_tx_sdd_frame(const uint8_t* tx_data, size
     pn532_rx_bits = 0;
 
     if(pn532_target_number == 0) {
-        /* No target listed — cannot fake SDD */
+        /* No target listed 鈥?cannot fake SDD */
         if(nfc_event_flags) {
             furi_event_flag_set(nfc_event_flags,
                 FuriHalNfcEventTxEnd | FuriHalNfcEventTimerFwtExpired);
@@ -3732,7 +3737,7 @@ FuriHalNfcError furi_hal_nfc_iso14443a_tx_sdd_frame(const uint8_t* tx_data, size
 
     /* Detect SELECT cascade level from first byte:
      * 0x93 = SEL_CL1, 0x95 = SEL_CL2, 0x97 = SEL_CL3
-     * Second byte 0x20 = request UID bits (NVB=2 → request all 4 bytes)
+     * Second byte 0x20 = request UID bits (NVB=2 鈫?request all 4 bytes)
      * Second byte 0x70 = full SELECT with UID (NVB=7) */
 
     if(tx_bytes >= 2 && (tx_data[0] == 0x93 || tx_data[0] == 0x95 || tx_data[0] == 0x97)) {
@@ -3798,7 +3803,7 @@ FuriHalNfcError furi_hal_nfc_iso14443a_tx_sdd_frame(const uint8_t* tx_data, size
                     FuriHalNfcEventTxEnd | FuriHalNfcEventRxStart | FuriHalNfcEventRxEnd);
             }
         } else if(tx_data[1] == 0x70) {
-            /* Full SELECT command — return SAK + CRC_A */
+            /* Full SELECT command 鈥?return SAK + CRC_A */
             uint8_t max_cascade = (pn532_target_uid_len <= 4) ? 0 :
                                   (pn532_target_uid_len <= 7) ? 1 : 2;
             uint8_t sak = (cascade < max_cascade) ? 0x04 : pn532_target_sak;
@@ -3855,7 +3860,7 @@ FuriHalNfcError furi_hal_nfc_iso14443a_tx_sdd_frame(const uint8_t* tx_data, size
             }
         }
     } else {
-        /* Unknown command via SDD path — pass through to InCommunicateThru */
+        /* Unknown command via SDD path 鈥?pass through to InCommunicateThru */
         return furi_hal_nfc_poller_tx(tx_data, tx_bits);
     }
 
@@ -3873,13 +3878,13 @@ FuriHalNfcError furi_hal_nfc_iso14443a_rx_sdd_frame(
 FuriHalNfcError furi_hal_nfc_iso14443a_poller_tx_custom_parity(
     const uint8_t* tx_data,
     size_t tx_bits) {
-    /* PN532 computes parity internally — send as normal TX.
+    /* PN532 computes parity internally 鈥?send as normal TX.
      * Custom parity is used for Crypto1 (Mifare Classic) where the stream cipher
      * encrypts parity bits. PN532 handles Mifare auth natively. */
     return furi_hal_nfc_poller_tx(tx_data, tx_bits);
 }
 
-/* ──────────────────────────── ISO14443A Listener ──────────────────────────── */
+/* 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ ISO14443A Listener 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 
 FuriHalNfcError furi_hal_nfc_iso14443a_listener_set_col_res_data(
     uint8_t* uid,
@@ -3888,7 +3893,7 @@ FuriHalNfcError furi_hal_nfc_iso14443a_listener_set_col_res_data(
     uint8_t sak) {
     if(!nfc_hal_ready) return FuriHalNfcErrorCommunication;
 
-    /* Cache for TgInitAsTarget — actual activation happens in listener_wait_event */
+    /* Cache for TgInitAsTarget 鈥?actual activation happens in listener_wait_event */
     memcpy(listener_uid, uid, uid_len > sizeof(listener_uid) ? sizeof(listener_uid) : uid_len);
     listener_uid_len = uid_len;
     memcpy(listener_atqa, atqa, 2);
@@ -3897,7 +3902,7 @@ FuriHalNfcError furi_hal_nfc_iso14443a_listener_set_col_res_data(
     listener_activated = false;
     listener_rx_len = 0;
 
-    FURI_LOG_I(TAG, "Listener configured: ATQA=%02X%02X SAK=%02X UID=%dB → emu path: %s",
+    FURI_LOG_I(TAG, "Listener configured: ATQA=%02X%02X SAK=%02X UID=%dB 鈫?emu path: %s",
         atqa[0], atqa[1], sak, uid_len,
         (emu_ndef_len > 0) ? "Type-4 ISO-DEP NDEF" : "RAW type-A (PN532 can't emulate NTAG)");
 
@@ -3913,7 +3918,7 @@ FuriHalNfcError furi_hal_nfc_iso14443a_listener_tx_custom_parity(
     return furi_hal_nfc_listener_tx(tx_data, tx_bits);
 }
 
-/* ──────────────────────────── ISO15693 ───────────────────────────────────── */
+/* 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ ISO15693 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 
 /* NOTE: The PN532 does NOT support ISO15693 (NFC-V).
  * It only supports ISO14443A, ISO14443B, and FeliCa.
@@ -3936,7 +3941,7 @@ FuriHalNfcError furi_hal_nfc_iso15693_force_1outof256(void) {
     return FuriHalNfcErrorNone;
 }
 
-/* ──────────────────────────── FeliCa ─────────────────────────────────────── */
+/* 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ FeliCa 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 
 FuriHalNfcError furi_hal_nfc_felica_listener_set_sensf_res_data(
     const uint8_t* idm,
@@ -3967,7 +3972,7 @@ FuriHalNfcError furi_hal_nfc_felica_listener_set_sensf_res_data(
     return FuriHalNfcErrorNone;
 }
 
-/* ──────────────────────────── PN532 Mifare Classic Native Auth ─────────── */
+/* 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ PN532 Mifare Classic Native Auth 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 
 FuriHalNfcError furi_hal_nfc_pn532_mf_auth(
     uint8_t block_num,
@@ -4083,7 +4088,7 @@ FuriHalNfcError furi_hal_nfc_pn532_mf_write(uint8_t block_num, const uint8_t* da
 
 #else /* !BOARD_HAS_NFC */
 
-/* ── No NFC hardware: all functions return errors or no-ops ────────────── */
+/* 鈹€鈹€ No NFC hardware: all functions return errors or no-ops 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 
 FuriHalNfcError furi_hal_nfc_init(void) {
     FURI_LOG_I(TAG, "NFC HAL: no NFC hardware on this board");
