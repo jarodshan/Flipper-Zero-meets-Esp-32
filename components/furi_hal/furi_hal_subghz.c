@@ -592,12 +592,7 @@ static bool furi_hal_subghz_probe_auto(FuriHalSubGhzProbe* probe, bool log_resul
     }
 
 #if defined(BOARD_SUBGHZ_SPI_HOST)
-    /* 2. M5Stack Cap CC1101 & NFC (SKU: U219): CSN=GPIO5, GDO0=GPIO15, RF_SW0=GPIO13, PWR_EN=GPIO3 */
-    static const GpioPin u219_pwr_en = {.port = NULL, .pin = 3};
-    furi_hal_gpio_init_simple(&u219_pwr_en, GpioModeOutputPushPull);
-    furi_hal_gpio_write(&u219_pwr_en, true);
-    furi_delay_ms(10);
-
+    /* 2. M5Stack Cap CC1101 & NFC (SKU: U219): CSN=GPIO5, GDO0=GPIO15, RF_SW0=GPIO13. POWER_EN is not a Cap-Bus GPIO (fixed connector), so nothing to enable here. */
     furi_hal_spi_bus_handle_deinit(&furi_hal_spi_bus_handle_subghz);
     gpio_ext_pa4.pin = 5;
     gpio_cc1101_g0.pin = 15;
@@ -619,9 +614,6 @@ static bool furi_hal_subghz_probe_auto(FuriHalSubGhzProbe* probe, bool log_resul
 #endif
 
     /* 3. Nothing answered: restore the configured pins before returning. */
-#if defined(BOARD_SUBGHZ_SPI_HOST)
-    furi_hal_gpio_init_simple(&u219_pwr_en, GpioModeAnalog);
-#endif
     furi_hal_spi_bus_handle_deinit(&furi_hal_spi_bus_handle_subghz);
     gpio_ext_pa4.pin = subghz_legacy_csn;
     gpio_cc1101_g0.pin = subghz_legacy_gdo0;
@@ -978,10 +970,15 @@ void furi_hal_subghz_set_path(FuriHalSubGhzPath path) {
     if(furi_hal_subghz_lora_backend()) return;
 
     if(subghz_u219_cap) {
-        /* M5Stack U219 Cap RF switch: RF_SW0=GPIO13, RF_SW1=CC1101 GDO2 (IOCFG2)
-         * SW0=0, GDO2=0 (0x2F) -> 315 MHz
-         * SW0=0, GDO2=1 (0x6F) -> 433 MHz
-         * SW0=1, GDO2=1 (0x6F) -> 868/915 MHz */
+        /* M5Stack U219 Cap RF switch: RF_SW0=GPIO13, RF_SW1=CC1101 GDO2 (IOCFG2).
+         * Official truth table (RF_SW0, RF_SW1):
+         *   315 MHz      -> (0, 1)
+         *   433 MHz      -> (1, 0)
+         *   868/915 MHz  -> (1, 1)
+         * RF_SW1 is driven by the CC1101 GDO2 pin, so the band is selected by
+         * combining the GPIO13 level with the IOCFG2 output configuration:
+         *   IOCFG2=0x2F (GDO2=0): SW0=0 -> 315, SW0=1 -> 868/915
+         *   IOCFG2=0x6F (GDO2=1): SW0=0 -> 433, SW0=1 -> 868/915 */
         static const GpioPin u219_sw0 = {.port = NULL, .pin = 13};
         bool sw0_level = false;
         uint8_t iocfg2 = CC1101IocfgHW;
@@ -1018,9 +1015,9 @@ void furi_hal_subghz_set_path(FuriHalSubGhzPath path) {
 #if defined(BOARD_PIN_CC1101_SW0) && defined(BOARD_PIN_CC1101_SW1) && \
     BOARD_PIN_CC1101_SW0 != UINT16_MAX && BOARD_PIN_CC1101_SW1 != UINT16_MAX
     /* T-Embed CC1101 band-select RF switch:
-     * SW1=H SW0=L → 315 MHz
-     * SW1=L SW0=H → 868/915 MHz
-     * SW1=H SW0=H → 434 MHz */
+     * SW1=H SW0=L 鈫?315 MHz
+     * SW1=L SW0=H 鈫?868/915 MHz
+     * SW1=H SW0=H 鈫?434 MHz */
     static const GpioPin sw0 = {.port = NULL, .pin = BOARD_PIN_CC1101_SW0};
     static const GpioPin sw1 = {.port = NULL, .pin = BOARD_PIN_CC1101_SW1};
     bool changed = (path != subghz_current_path);
