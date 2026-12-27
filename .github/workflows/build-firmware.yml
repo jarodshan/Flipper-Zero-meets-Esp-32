@@ -2,7 +2,7 @@ name: Build Firmware
 
 on:
   push:
-    branches: [ main ]
+    branches: [ Main, main ]
   workflow_dispatch:
 
 jobs:
@@ -13,6 +13,11 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Install python requirements
+        run: |
+          . $IDF_PATH/export.sh
+          pip install -r requirements/requirements.txt
 
       - name: Set target (esp32s3)
         run: |
