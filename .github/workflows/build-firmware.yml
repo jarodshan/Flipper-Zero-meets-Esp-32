@@ -14,10 +14,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install python requirements
+      - name: Install Pillow (icon generation dependency)
         run: |
           . $IDF_PATH/export.sh
-          pip install -r requirements/requirements.txt
+          pip install pillow
 
       - name: Set target (esp32s3)
         run: |
@@ -40,7 +40,8 @@ jobs:
           idf.py -B ../build_updater set-target esp32s3
           idf.py -B ../build_updater build
           cd ..
-          python -c "import os,sys; s=os.path.getsize('build_updater/firmware_updater.bin'); print('updater size', s); sys.exit(0 if s<=524288 else 1)"
+          # Verify updater fits in its 512KB partition
+          python -c "import os,sys; s=os.path.getsize('build_updater/firmware_updater.bin'); print(f'updater size: {s} bytes'); sys.exit(0 if s<=524288 else 1)"
 
       - name: Merge binaries
         run: |
