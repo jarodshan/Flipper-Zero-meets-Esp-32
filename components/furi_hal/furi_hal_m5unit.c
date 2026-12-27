@@ -138,7 +138,7 @@ static const FuriHalM5UnitDesc m5unit_registry[] = {
 
     /* ---- not on the Grove I2C bus: identified by the owning HAL, listed here
      * so the registry answers "what is plugged in" for the whole catalogue ---- */
-    {"Cap CC1101 & NFC (U219) - ST25R3916 on SPI3",              FuriHalM5UnitNfc13M,    FuriHalM5UnitBusSpiSubghz, 6, true},
+    {"Cap CC1101 & NFC (U219) - CC1101 on EXT SPI (CS=5), ST25R3916 on SPI3 (CS=6)", FuriHalM5UnitSubghz, FuriHalM5UnitBusSpiSubghz, 5, false}, /* catalogue only: U219 is detected by the CC1101 + ST25R3916 HAL probes, not by an I2C sweep */
     {"CC1101 sub-GHz module",                                   FuriHalM5UnitSubghz,    FuriHalM5UnitBusSpiSubghz, M5UNIT_CC1101_CSN, false},
     {"nRF24L01+ 2.4 GHz module",                                FuriHalM5UnitNrf24,     FuriHalM5UnitBusSpiNrf24,  M5UNIT_NRF24_CSN, false},
     {"IR (U002) IR TX/RX unit",                                 FuriHalM5UnitIr,        FuriHalM5UnitBusGpioGrove, 0, true},
